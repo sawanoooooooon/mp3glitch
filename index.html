@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MP3グリッチ工房</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 遊び心のある実験道具。説明は短く、手を動かせばわかる
+   IDEA: 壊れかけのビデオデッキ＝画像を音として再生・録画し直す機械
+   PICTURE: 処理結果そのものを大きく。下にパスごとの劣化テープ
+   COLOUR and TYPE: 桜色の地、墨、苔色のアクセント / DotGothic16 + Noto Sans JP
+   LAYOUT: 上に小さな題、左に大きな結果、右に操作。600px以下は縦積み */
+:root{color-scheme:light dark;--bg:light-dark(#f4e4ee,#1c1820);--panel:light-dark(#fff8fc,#272230);--ink:light-dark(#1d1a22,#f2e9f0);--mut:light-dark(#6d6070,#b7a8b8);--acc:light-dark(#4f7a3c,#9fd07f);--pink:light-dark(#d9479b,#ff8fcf);--line:light-dark(#e2cbd9,#3b3344)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"DotGothic16","Noto Sans JP",monospace;font-weight:400;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select{font:inherit;font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{padding:22px max(4vw,16px) 6px;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+.top h1{font-size:clamp(28px,5vw,44px)}
+.top p{margin:0;color:var(--mut);max-width:60ch}
+</style>
+<header class="top">
+  <h1>MP3グリッチ工房</h1>
+  <p>画像や動画のピクセルを音として読み、低ビットレートのMP3に何度も圧縮し、エラーを混ぜてJPEGに戻します。処理はすべてこのブラウザの中で行います。</p>
+</header>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;padding:14px max(4vw,16px) 28px;max-width:1400px}
+.view{background:#0d0b10;border-radius:14px;overflow:hidden;position:relative;min-height:280px;display:grid;place-items:center}
+.view img,.view canvas{display:block;width:100%;height:auto}
+.view .busy{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:linear-gradient(transparent,#000c);color:#fff;font-family:"DotGothic16",monospace;font-size:15px}
+.bar{height:4px;background:#ffffff30;margin-top:6px;border-radius:2px;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--pink)}
+.drop{outline:3px dashed var(--pink);outline-offset:-10px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px;color:var(--mut);font-size:14px}
+.meta audio{height:36px;max-width:100%}
+.orig{display:flex;gap:10px;align-items:center}.orig img{width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;align-self:start}
+.row label{display:flex;justify-content:space-between;font-size:14px;font-weight:700}
+.row label output{font-family:"DotGothic16",monospace;color:var(--pink);font-weight:400;white-space:nowrap}
+.row small{display:block;color:var(--mut);font-size:13px;line-height:1.4}
+input[type=range]{width:100%;accent-color:var(--pink);height:32px}
+.check{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:700;min-height:32px}
+.check input{width:20px;height:20px;accent-color:var(--acc)}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px;cursor:pointer;font-weight:700}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn:disabled{opacity:.5;cursor:wait}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.seg button{min-height:40px;border:0;border-radius:9px;background:none;color:var(--mut);font-weight:700;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:3px solid var(--acc)}
+.file{position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#msg{font-size:13px;color:var(--mut);min-height:1.4em;margin:0}
+@media(max-width:820px){.stage{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main class="stage">
+  <section>
+    <div class="view" id="view">
+      <img id="out" alt="処理結果">
+      <canvas id="vc" hidden></canvas>
+      <div class="busy" id="busy" hidden><span id="busyT">準備中</span><div class="bar"><i id="barI"></i></div></div>
+    </div>
+    <div class="meta">
+      <div class="orig"><img id="origImg" alt="元画像"><span id="origT">サンプル画像（自動生成）</span></div>
+      <span id="stat"></span>
+      <audio id="aud" controls hidden></audio>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="btns">
+      <span class="btn file main" style="display:grid;place-items:center">画像・動画を選ぶ<input type="file" id="file" accept="image/*,video/*"></span>
+      <button class="btn" id="run">もう一回</button>
+    </div>
+    <div class="seg" role="group" aria-label="スタイル"><button id="stV" aria-pressed="true">帯ずれ</button><button id="stA" aria-pressed="false">横流れ</button></div>
+    <label class="check"><input type="checkbox" id="fxOn">浮き彫り＋虹を重ねる</label>
+    <div id="fxopts" hidden>
+    <div class="row"><label for="emb">浮き彫り <output id="o-emb"></output></label><input type="range" id="emb" min="0" max="100" value="100"><small>斜め1ピクセル前の値を引くエコーです</small></div>
+    <div class="row"><label for="rb">虹の強さ <output id="o-rb"></output></label><input type="range" id="rb" min="0" max="30" value="12"></div>
+    <div class="row"><label for="wob">虹のうねり <output id="o-wob"></output></label><input type="range" id="wob" min="1" max="100" value="15"><small>ワウが揺れる速さ。縞の幅が変わります</small></div>
+    </div>
+    <div class="row"><label for="passes">変換回数 <output id="o-passes"></output></label><input type="range" id="passes" min="1" max="12" value="2"></div>
+    <div class="row"><label for="kbps">ビットレート <output id="o-kbps"></output></label><input type="range" id="kbps" min="0" max="7" value="3"><small>低いほど横に流れるボケとノイズが強くなります</small></div>
+    <div class="row"><label for="corrupt">MP3データ破損 <output id="o-corrupt"></output></label><input type="range" id="corrupt" min="0" max="100" value="10"><small>MP3のバイトを書き換えます。ブロック状のノイズや欠け</small></div>
+    <div class="row"><label for="drop"><span id="dropL">帯ずれの量</span> <output id="o-drop"></output></label><input type="range" id="drop" min="0" max="100" value="60"><small id="dropS">横ずれ・帯の繰り返し・1行の引き伸ばし。ずれ幅で色転びします</small></div>
+    <div class="row"><label for="width">処理する幅 <output id="o-width"></output></label><input type="range" id="width" min="120" max="1600" step="40" value="480"><small>大きいほど時間がかかります</small></div>
+    <div id="vopts" hidden>
+    <div class="row"><label for="fps">フレームレート <output id="o-fps"></output></label><input type="range" id="fps" min="4" max="30" value="12"></div>
+    <div class="row"><label for="dur">使う長さ <output id="o-dur"></output></label><input type="range" id="dur" min="1" max="20" value="5"><small>動画の頭から。長いほど時間がかかります</small></div>
+    <label class="check"><input type="checkbox" id="carry">ずれを次のフレームに持ち越す</label>
+    </div>
+    <div class="row"><label for="q">最終JPEG画質 <output id="o-q"></output></label><input type="range" id="q" min="5" max="95" step="5" value="70"></div>
+    <label class="check"><input type="checkbox" id="align" checked>エンコーダ遅延を補正する</label>
+    <label class="check" id="jeRow"><input type="checkbox" id="jpegEach">毎回JPEGも通す</label>
+    <div class="btns">
+      <button class="btn" id="saveJ">JPEGを保存</button>
+      <button class="btn" id="saveV" hidden>動画を保存</button>
+      <button class="btn" id="saveM">MP3を保存</button>
+    </div>
+    <p id="msg"></p>
+  </aside>
+</main>
+
+<style>
+.tape{padding:0 max(4vw,16px) 36px;max-width:1400px}
+.tape h2{font-size:22px;margin-bottom:10px}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px}
+.strip figure{margin:0;flex:none;width:170px;scroll-snap-align:start}
+.strip img{width:100%;border-radius:8px;display:block;background:#000}
+.strip figcaption{font-size:13px;color:var(--mut);font-family:"DotGothic16",monospace}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:22px;font-size:14px;color:var(--mut)}
+.how b{color:var(--ink)}
+</style>
+<section class="tape">
+  <h2 id="stripT">回ごとの劣化</h2>
+  <div class="strip" id="strip"></div>
+  <div class="how">
+    <div><b>1. 画像 → 音</b><br>RGBの各バイトを1サンプルとして8000Hzのモノラル音声に並べます。</div>
+    <div><b>2. 音 → MP3 → 音</b><br>lamejsで指定ビットレートのMP3にし、ブラウザのデコーダで戻します。これを指定回数くり返します。</div>
+    <div><b>3. エラー</b><br>MP3のバイト書き換えと、サンプルの欠落・重複を毎回入れます。3の倍数でないずれが色転びの元です。</div>
+    <div><b>4. 音 → 画像</b><br>同じ並びでピクセルに戻し、JPEGで書き出します。</div>
+    <div><b>帯ずれ</b><br>MP3を軽めに通したあと、データの一部を飛ばす・繰り返す・1行を引き伸ばすことで、下の部分が横にずれ、色が転び、帯が重なります。足りなくなった末尾はグレー（無音）になります。</div>
+    <div><b>浮き彫り＋虹</b><br>MP3処理のあとにエコーで浮き彫りにし、RGBの並びの周期（約2.7kHz）に合わせた共鳴ワウで色の縞を出します。元ツイートの手順は推測です。</div>
+    <div><b>動画のとき</b><br>全フレームを1本の音声につなげて処理し、録画し直して書き出します。音声トラックは入りません。</div>
+  </div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const KB=[8,16,24,32,40,48,56,64],SR=8000;
+const fmt={passes:v=>v+'回',kbps:v=>KB[v]+'kbps',corrupt:v=>v+'%',drop:v=>v+'%',width:v=>v+'px',q:v=>v,fps:v=>v+'fps',dur:v=>v+'秒',emb:v=>v+'%',rb:v=>v,wob:v=>v};
+for(const k in fmt){const i=$(k),o=$('o-'+k);const u=()=>o.textContent=fmt[k](+i.value);i.addEventListener('input',u);u()}
+let style='V',mode='image',src=null,vid=null,vname='',lastJpg=null,lastMp3=null,lastVid=null,vext='webm',running=false,pending=false,abort=false,urls=[],frames=[],playT=0;
+const msg=t=>$('msg').textContent=t;
+const sleep=()=>new Promise(r=>setTimeout(r,0));
+
+function rng(seed){return()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+function sample(){
+  const c=document.createElement('canvas');c.width=800;c.height=600;const g=c.getContext('2d');
+  const sky=g.createLinearGradient(0,0,0,360);sky.addColorStop(0,'#9cc4e8');sky.addColorStop(1,'#eef3f6');g.fillStyle=sky;g.fillRect(0,0,800,600);
+  g.fillStyle='#cfd6de';g.fillRect(470,150,260,170);g.fillStyle='#8a99a8';for(let x=490;x<720;x+=46)g.fillRect(x,180,28,40);
+  const r=rng(7);
+  for(let i=0;i<260;i++){const x=r()*800,y=40+r()*300,s=8+r()*34;g.fillStyle=`hsl(${25+r()*70},${35+r()*30}%,${30+r()*35}%)`;g.beginPath();g.arc(x,y,s,0,7);g.fill()}
+  g.fillStyle='#3d4a35';g.fillRect(0,330,800,40);
+  const gr=g.createLinearGradient(0,360,0,600);gr.addColorStop(0,'#6b7c5c');gr.addColorStop(1,'#a9a59c');g.fillStyle=gr;g.fillRect(0,360,800,240);
+  g.fillStyle='#8d8a84';g.beginPath();g.moveTo(330,600);g.lineTo(430,370);g.lineTo(470,370);g.lineTo(640,600);g.fill();
+  for(let i=0;i<500;i++){g.fillStyle=`hsla(${310+r()*30},70%,${78+r()*15}%,.85)`;g.beginPath();g.arc(r()*800,380+r()*220,2+r()*6,0,7);g.fill()}
+  for(let x=60;x<800;x+=150){g.fillStyle='#3b2f28';g.fillRect(x,150,12,200)}
+  return c;
+}
+
+function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('画像を読み込めませんでした'));im.src=u})}
+function loadVid(file){return new Promise((res,rej)=>{
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';
+  const to=setTimeout(()=>rej(new Error('動画を読み込めませんでした')),15000);
+  v.onloadeddata=async()=>{clearTimeout(to);try{await v.play();v.pause()}catch(e){}res(v)};v.onerror=()=>{clearTimeout(to);rej(new Error('この形式の動画はこのブラウザで開けません'))};
+  v.src=URL.createObjectURL(file);v.load();
+})}
+function seek(v,t){return new Promise(res=>{let done=false;const fin=()=>{if(done)return;done=true;v.removeEventListener('seeked',fin);res()};v.addEventListener('seeked',fin);setTimeout(fin,2000);v.currentTime=t})}
+
+function dims(sw,sh,W){const w=Math.max(8,Math.min(W,sw)),h=Math.max(1,Math.round(w*sh/sw));return[w,h]}
+function toCanvas(img,W){
+  const sw=img.naturalWidth||img.videoWidth||img.width,sh=img.naturalHeight||img.videoHeight||img.height,[w,h]=dims(sw,sh,W);
+  const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);return c;
+}
+function canvasToSamples(c,out,at){
+  const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,n=c.width*c.height,s=out||new Float32Array(n*3);
+  for(let i=0,j=at||0;i<n;i++){s[j++]=(d[i*4]-128)/128;s[j++]=(d[i*4+1]-128)/128;s[j++]=(d[i*4+2]-128)/128}return s;
+}
+function samplesToCanvas(s,w,h){
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h),d=im.data,n=w*h;
+  for(let i=0,j=0;i<n;i++){for(let k=0;k<3;k++){const v=Math.round(s[j++]*128+128);d[i*4+k]=v<0?0:v>255?255:v}d[i*4+3]=255}
+  g.putImageData(im,0,0);return c;
+}
+
+async function encode(s,kbps,onp){
+  const enc=new lamejs.Mp3Encoder(1,SR,kbps),B=1152,buf=new Int16Array(B),out=[];let len=0;
+  for(let i=0;i<s.length;i+=B){
+    const m=Math.min(B,s.length-i);for(let k=0;k<B;k++){const v=k<m?s[i+k]*32767:0;buf[k]=v>32767?32767:v<-32768?-32768:v}
+    const b=enc.encodeBuffer(buf);if(b.length){out.push(new Uint8Array(b));len+=b.length}
+    if((i/B)%200===0){onp(i/s.length);await sleep();if(abort)throw new Error('中止しました')}
+  }
+  const f=enc.flush();if(f.length){out.push(new Uint8Array(f));len+=f.length}
+  const u=new Uint8Array(len);let o=0;for(const b of out){u.set(b,o);o+=b.length}return u;
+}
+
+function corrupt(u,amt,r){
+  if(!amt)return u;const safe=Math.min(2400,u.length>>3),n=Math.round(u.length*amt/100*0.001),a=u.slice(),ins=[];
+  for(let i=0;i<n;i++){const p=safe+Math.floor(r()*(a.length-safe));if(r()<.93)a[p]^=1<<Math.floor(r()*8);else ins.push([p,1+Math.floor(r()*40)])}
+  if(!ins.length)return a;ins.sort((x,y)=>x[0]-y[0]);
+  const parts=[];let rp=0,len=0;
+  for(const[p,L]of ins){if(p<rp)continue;parts.push(a.subarray(rp,p),a.subarray(Math.max(safe,p-L),p));len+=p-rp+Math.min(L,p-safe);rp=p}
+  parts.push(a.subarray(rp));len+=a.length-rp;
+  const o=new Uint8Array(len);let k=0;for(const q of parts){o.set(q,k);k+=q.length}return o;
+}
+
+function decode(u){
+  const ctx=new OfflineAudioContext(1,1,SR),ab=u.buffer.slice(u.byteOffset,u.byteOffset+u.byteLength);
+  return new Promise((res,rej)=>{const p=ctx.decodeAudioData(ab,b=>res(b.getChannelData(0)),e=>rej(e||new Error('decode')));if(p&&p.catch)p.catch(rej)});
+}
+
+function align(dec,ref){
+  const M=Math.min(6000,ref.length,dec.length-3000);if(M<500)return 0;let best=0,bv=-Infinity;
+  for(let o=0;o<=Math.min(3000,dec.length-M);o++){let s=0;for(let k=0;k<M;k+=2)s+=dec[o+k]*ref[k];if(s>bv){bv=s;best=o}}
+  return best;
+}
+
+function fit(d,n,tile){
+  const o=new Float32Array(n);if(!d.length)return o;if(!tile){o.set(d.subarray(0,Math.min(n,d.length)));return o}for(let i=0;i<n;i+=d.length)o.set(d.subarray(0,Math.min(d.length,n-i)),i);return o;
+}
+
+// 欠落・重複：長さを保ったまま、途中を飛ばしたり繰り返したりする
+function dropouts(s,n,w,r){
+  if(!n)return s;const N=s.length,pos=[];for(let i=0;i<n;i++)pos.push(Math.floor(r()*N));pos.sort((a,b)=>a-b);
+  const o=new Float32Array(N);let rp=0,wp=0;
+  const put=(a,b)=>{const m=Math.min(b-a,N-wp);if(m>0){o.set(s.subarray(a,a+m),wp);wp+=m}};
+  for(const p of pos){
+    if(p<rp||wp>=N)continue;put(rp,p);rp=p;
+    const L=1+Math.floor(r()*w*3*(r()<.5?.25:1.5));
+    if(r()<.6)rp=Math.min(N,rp+L);else put(Math.max(0,rp-L),rp);
+  }
+  put(rp,N);if(wp<N)o.fill(wp?o[wp-1]:0,wp);return o;
+}
+const nDrop=(amt,r)=>Math.floor(amt/100*6+r());
+
+// 帯ずれ：飛ばす（以降が横ずれ・色転び）、帯を繰り返す、1行を引き伸ばす。長さは保ち、足りない末尾は0＝グレー
+function bands(s,w,amt,r,scale){
+  const N=s.length,R=w*3,n=Math.round(amt/100*14*scale+r()*.5);if(!n)return s;
+  const pos=[];for(let i=0;i<n;i++)pos.push(Math.floor(r()*N));pos.sort((a,b)=>a-b);
+  const o=new Float32Array(N);let rp=0,wp=0;
+  const put=(a,b)=>{const m=Math.min(b-a,N-wp);if(m>0){o.set(s.subarray(a,a+m),wp);wp+=m}};
+  for(const p of pos){
+    if(p<rp||wp>=N)continue;put(rp,p);rp=p;const t=r();
+    if(t<.55)rp=Math.min(N,rp+Math.floor(r()*R*(r()<.3?4:1)));
+    else if(t<.8){const L=Math.floor((2+r()*30)*R+r()*R);put(Math.max(0,rp-L),rp)}
+    else{const L=R+Math.floor(r()*7)-3,k=4+Math.floor(r()*40);for(let i=0;i<k;i++)put(Math.max(0,rp-L),rp)}
+  }
+  put(rp,N);return o;
+}
+
+// 浮き彫り＋虹：斜めエコーで浮き彫り、RGB周期付近の共鳴ワウで色縞
+function fx(s,w){
+  if(!$('fxOn').checked)return s;
+  const k=+$('emb').value/100,g=+$('rb').value,rate=+$('wob').value/10000,D=w*3+3,N=s.length,o=new Float32Array(N);
+  for(let n=0;n<N;n++)o[n]=(s[n]-k*(n>=D?s[n-D]:s[n]))*(1+k);
+  if(!g)return o;
+  const q=16,lo=2600,hi=2740;let x1=0,x2=0,y1=0,y2=0;
+  for(let n=0;n<N;n++){
+    const ph=Math.sin(2*Math.PI*n*rate/SR)*.5+.5,w0=2*Math.PI*lo*Math.pow(hi/lo,ph)/SR,al=Math.sin(w0)/(2*q),c=Math.cos(w0),a0=1+al;
+    const x=o[n],y=(al*x-al*x2+2*c*y1-(1-al)*y2)/a0;x2=x1;x1=x;y2=y1;y1=y;o[n]=x+y*g;
+  }
+  return o;
+}
+
+function jpegBlob(c,q){return new Promise(r=>c.toBlob(r,'image/jpeg',q))}
+function blobImg(b){return new Promise(res=>{const u=URL.createObjectURL(b);urls.push(u);const im=new Image();im.onload=()=>res(im);im.src=u})}
+function busy(t,p){$('busy').hidden=false;$('busyT').textContent=t;$('barI').style.width=Math.round(p*100)+'%'}
+function thumb(c,label){const th=document.createElement('figure');th.innerHTML='<img alt=""><figcaption></figcaption>';th.querySelector('img').src=c.toDataURL('image/jpeg',.7);th.querySelector('figcaption').textContent=label;$('strip').appendChild(th)}
+
+// 1本のサンプル列をP回 MP3→エラー→デコード
+async function mangle(s,w,F,P,kb,ca,da,carry,r,label,onPass){
+  let mp3=null,fails=0;
+  for(let p=0;p<P;p++){
+    const base=p/P;
+    const raw=await encode(s,kb,f=>busy(`${label}${p+1}/${P}回目 MP3に圧縮中（${kb}kbps）`,base+f/P*.85));
+    busy(`${label}${p+1}/${P}回目 エラーを入れてデコード中`,base+.9/P);await sleep();
+    mp3=corrupt(raw,ca,r);let dec;
+    try{dec=await decode(mp3)}catch(e){fails++;mp3=raw;dec=await decode(raw)}
+    const off=$('align').checked?align(dec,s):0;
+    let nx=fit(dec.subarray(off),s.length,style==='A');
+    if(style!=='A'){}
+    else if(carry||F>=nx.length)nx=dropouts(nx,carry?nDrop(da,r)*Math.max(1,Math.round(nx.length/F)):nDrop(da,r),w,r);
+    else for(let f=0;f<nx.length;f+=F){const seg=dropouts(nx.subarray(f,f+F),nDrop(da,r),w,r);if(seg!==nx.subarray(f,f+F))nx.set(seg,f)}
+    s=await onPass(nx,p)||nx;
+  }
+  if(style==='V'){
+    if(carry||F>=s.length)s=bands(s,w,da,r,carry?Math.max(1,s.length/F)*.25:1);
+    else{const o=new Float32Array(s.length);for(let f=0;f<s.length;f+=F)o.set(bands(s.subarray(f,f+F),w,da,r,.25),f);s=o}
+  }
+  return{s,mp3,fails};
+}
+
+async function runImage(P,kb,ca,da,q,r){
+  let c=toCanvas(src,+$('width').value);const w=c.width,h=c.height;
+  $('origImg').src=c.toDataURL('image/jpeg',.8);const t0=performance.now();
+  const{s,mp3,fails}=await mangle(canvasToSamples(c),w,w*h*3,P,kb,ca,da,true,r,'',async(nx,p)=>{
+    c=samplesToCanvas(nx,w,h);let back=null;
+    if($('jpegEach').checked&&p<P-1){const im=await blobImg(await jpegBlob(c,q));c=toCanvas(im,w);back=canvasToSamples(c)}
+    thumb(c,`${p+1}回目`);return back;
+  });
+  if(style==='V'||$('fxOn').checked){c=samplesToCanvas(fx(s,w),w,h);thumb(c,'仕上げ')}
+  lastJpg=await jpegBlob(c,q);lastMp3=mp3;
+  const ju=URL.createObjectURL(lastJpg);urls.push(ju);$('out').src=ju;
+  $('stat').textContent=`${w}×${h}px ・ ${kb}kbps×${P}回 ・ 音声${(s.length/SR).toFixed(1)}秒 ・ ${((performance.now()-t0)/1000).toFixed(1)}秒で処理`;
+  return fails;
+}
+
+async function runVideo(P,kb,ca,da,r){
+  const fps=+$('fps').value,len=Math.min(+$('dur').value,vid.duration||+$('dur').value),N=Math.max(1,Math.floor(len*fps));
+  const[w,h]=dims(vid.videoWidth,vid.videoHeight,+$('width').value),F=w*h*3,S=new Float32Array(N*F),t0=performance.now();
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
+  for(let i=0;i<N;i++){
+    busy(`フレームを取り出し中 ${i+1}/${N}`,i/N*.1);await seek(vid,Math.min(i/fps+0.001,(vid.duration||len)-0.01));
+    if(abort)throw new Error('中止しました');g.drawImage(vid,0,0,w,h);canvasToSamples(c,S,i*F);if(!i)$('origImg').src=c.toDataURL('image/jpeg',.8);
+  }
+  const{s,mp3,fails}=await mangle(S,w,F,P,kb,ca,da,$('carry').checked,r,'',async(nx,p)=>{thumb(samplesToCanvas(nx.subarray(0,F),w,h),`${p+1}回目`)});
+  if($('fxOn').checked)busy('浮き彫り＋虹をかけています',1);await sleep();
+  const fs2=fx(s,w);
+  frames=[];for(let i=0;i<N;i++)frames.push(samplesToCanvas(fs2.subarray(i*F,(i+1)*F),w,h));
+  lastMp3=mp3;
+  $('stat').textContent=`${w}×${h}px ・ ${N}フレーム（${fps}fps） ・ ${kb}kbps×${P}回 ・ 音声${(s.length/SR/60).toFixed(1)}分 ・ ${((performance.now()-t0)/1000).toFixed(0)}秒で処理`;
+  await record(fps,w,h);
+  return fails;
+}
+
+function pickMime(){
+  if(typeof MediaRecorder==='undefined')return null;
+  for(const m of['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'])if(MediaRecorder.isTypeSupported(m))return m;
+  return '';
+}
+
+// 結果フレームを表示キャンバスで1周再生しながら録画、その後はループ再生
+async function record(fps,w,h){
+  const vc=$('vc');vc.width=w;vc.height=h;const g=vc.getContext('2d');g.drawImage(frames[0],0,0);
+  const mime=pickMime();lastVid=null;
+  if(mime!==null&&vc.captureStream){
+    try{
+      const st=vc.captureStream(fps),rec=new MediaRecorder(st,mime?{mimeType:mime,videoBitsPerSecond:6e6}:{videoBitsPerSecond:6e6}),chunks=[];
+      vext=(rec.mimeType||mime).includes('mp4')?'mp4':'webm';
+      rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+      const done=new Promise(res=>rec.onstop=res);rec.start();
+      const T=performance.now();
+      for(let i=0;i<frames.length;i++){
+        busy(`動画に書き出し中 ${i+1}/${frames.length}`,i/frames.length);g.drawImage(frames[i],0,0);
+        const wait=T+(i+1)*1000/fps-performance.now();await new Promise(r=>setTimeout(r,Math.max(0,wait)));
+        if(abort)break;
+      }
+      rec.stop();await done;st.getTracks().forEach(t=>t.stop());
+      if(!abort&&chunks.length)lastVid=new Blob(chunks,{type:rec.mimeType||mime||'video/webm'});
+    }catch(e){msg('このブラウザでは動画の書き出しができませんでした。プレビューは見られます')}
+  }else msg('このブラウザでは動画の書き出しができませんでした。プレビューは見られます');
+  loop(fps);
+}
+function loop(fps){
+  clearInterval(playT);let i=0;const g=$('vc').getContext('2d');
+  playT=setInterval(()=>{if(!frames.length)return;g.drawImage(frames[i%frames.length],0,0);i++},1000/fps);
+}
+
+function setMode(m){
+  mode=m;const v=m==='video';
+  $('vopts').hidden=!v;$('jeRow').hidden=v;$('saveJ').hidden=v;$('saveV').hidden=!v;$('vc').hidden=!v;$('out').hidden=v;
+  $('o-q').parentNode.parentNode.hidden=v;$('stripT').textContent=v?'回ごとの劣化（先頭フレーム）':'回ごとの劣化';
+  if(v){if(+$('width').value>320){$('width').value=320;$('o-width').textContent='320px'}if(+$('passes').value>3){$('passes').value=3;$('o-passes').textContent='3回'}}else{clearInterval(playT);frames=[]}
+  $('run').textContent=v?'変換する':'もう一回';
+}
+
+async function run(){
+  if(running){if(mode==='video'){abort=true;return}pending=true;return}
+  if(typeof lamejs==='undefined'){msg('MP3エンコーダを読み込めませんでした。通信環境を確認して再読み込みしてください');return}
+  running=true;abort=false;msg('');
+  if(mode==='video')$('run').textContent='中止';else $('run').disabled=true;
+  clearInterval(playT);for(const u of urls)URL.revokeObjectURL(u);urls=[];$('strip').innerHTML='';
+  const P=+$('passes').value,kb=KB[+$('kbps').value],ca=+$('corrupt').value,da=+$('drop').value,q=+$('q').value/100,r=rng(Math.floor(Math.random()*1e9));
+  try{
+    const fails=mode==='video'?await runVideo(P,kb,ca,da,r):await runImage(P,kb,ca,da,q,r);
+    const mu=URL.createObjectURL(new Blob([lastMp3],{type:'audio/mpeg'}));urls.push(mu);$('aud').src=mu;$('aud').hidden=false;
+    if(fails)msg(`${fails}回はMP3が壊れすぎて再生できなかったので、その回は破損なしで続けました`);
+  }catch(e){msg((e&&e.message)==='中止しました'?'中止しました':'処理できませんでした：'+(e&&e.message||e));if(frames.length)loop(+$('fps').value)}
+  $('busy').hidden=true;running=false;$('run').disabled=false;$('run').textContent=mode==='video'?'変換する':'もう一回';
+  if(pending){pending=false;run()}
+}
+
+async function take(f){
+  if(!f)return;
+  try{
+    if(f.type.startsWith('video/')){if(running){abort=true;msg('処理を止めてから選び直してください');return}vid=await loadVid(f);vname=f.name;setMode('video');$('origT').textContent=f.name;msg('設定を決めて「変換する」を押してください');
+      const c=toCanvas(vid,320);$('origImg').src=c.toDataURL('image/jpeg',.8);const vc=$('vc');vc.width=c.width;vc.height=c.height;vc.getContext('2d').drawImage(c,0,0)}
+    else if(f.type.startsWith('image/')){src=await loadImg(f);setMode('image');$('origT').textContent=f.name;run()}
+  }catch(err){msg(err.message)}
+}
+$('file').addEventListener('change',e=>take(e.target.files[0]));
+const v=$('view');
+v.addEventListener('dragover',e=>{e.preventDefault();v.classList.add('drop')});
+v.addEventListener('dragleave',()=>v.classList.remove('drop'));
+v.addEventListener('drop',e=>{e.preventDefault();v.classList.remove('drop');take(e.dataTransfer.files[0])});
+$('run').addEventListener('click',run);
+const PRE={V:{kbps:3,passes:2,corrupt:10,drop:60},A:{kbps:1,passes:5,corrupt:30,drop:30}};
+function setStyle(x){
+  style=x;$('stV').setAttribute('aria-pressed',x==='V');$('stA').setAttribute('aria-pressed',x==='A');
+  const pr=PRE[x];for(const k in pr){let v=pr[k];if(k==='passes'&&mode==='video')v=Math.min(v,3);$(k).value=v;$('o-'+k).textContent=fmt[k](v)}
+  $('dropL').textContent=x==='V'?'帯ずれの量':'サンプル欠落・重複';
+  $('dropS').textContent=x==='V'?'横ずれ・帯の繰り返し・1行の引き伸ばし。ずれ幅で色転びします':'行がずれてピンクや緑に色転びします';
+  if(mode==='image')run();
+}
+$('stV').addEventListener('click',()=>setStyle('V'));$('stA').addEventListener('click',()=>setStyle('A'));
+$('fxOn').addEventListener('change',()=>{$('fxopts').hidden=!$('fxOn').checked;if(mode==='image')run()});
+for(const k of['passes','kbps','corrupt','drop','width','q','align','jpegEach','emb','rb','wob'])$(k).addEventListener('change',()=>{if(mode==='image')run()});
+
+let dl=null;
+const save=async(name,data)=>{
+  if(!data){msg('まだ結果がありません');return}
+  if(!dl){try{const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('保存しました')}catch(e){msg('保存できませんでした。画像なら結果を長押しで保存できます')}return}
+  try{await dl.save({filename:name,data});msg('保存しました')}catch(e){msg(e&&e.code==='declined'?'保存をキャンセルしました':'保存できませんでした')}
+};
+const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`};
+$('saveJ').addEventListener('click',()=>save(`glitch-${stamp()}.jpg`,lastJpg));
+$('saveV').addEventListener('click',()=>save(`glitch-${stamp()}.${vext}`,lastVid));
+$('saveM').addEventListener('click',()=>save(`glitch-${stamp()}.mp3`,lastMp3&&new Blob([lastMp3])));
+(function hook(t){if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});else if(t<20)setTimeout(()=>hook(t+1),250)})(0);
+
+src=sample();run();
+
+}
+</script>
+</body>
+</html>
