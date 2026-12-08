@@ -159,7 +159,6 @@ input[type=range]{width:100%;accent-color:var(--blue);height:30px}
       <button class="pill" id="run">もう一回</button>
       <button class="pill" id="saveJ">JPEGを保存</button>
       <button class="pill" id="saveV" hidden>動画を保存</button>
-      <button class="pill" id="saveM">MP3を保存</button>
     </div>
     <p id="msg"></p>
   </div>
@@ -495,7 +494,6 @@ const save=async(name,data)=>{
 const stamp=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`};
 $('saveJ').addEventListener('click',()=>save(`glitch-${stamp()}.jpg`,lastJpg));
 $('saveV').addEventListener('click',()=>save(`glitch-${stamp()}.${vext}`,lastVid));
-$('saveM').addEventListener('click',()=>save(`glitch-${stamp()}.mp3`,lastMp3&&new Blob([lastMp3])));
 (function hook(t){if(window.claude&&claude.use)claude.use('downloads').then(d=>{dl=d}).catch(()=>{});else if(t<20)setTimeout(()=>hook(t+1),250)})(0);
 
 {const im=new Image();im.onload=()=>{src=im;run()};im.src=SAMPLE}
